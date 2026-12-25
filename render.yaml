@@ -16,8 +16,7 @@ services:
     name: mirro-api
     runtime: docker
     dockerfilePath: ./Dockerfile.server
-    dockerBuildArgs:
-      SERVICE: api
+    dockerCommand: node services/api/dist/main.js
     plan: free
     healthCheckPath: /health
     envVars:
@@ -55,8 +54,7 @@ services:
     name: mirro-worker
     runtime: docker
     dockerfilePath: ./Dockerfile.server
-    dockerBuildArgs:
-      SERVICE: worker
+    dockerCommand: node services/worker/dist/main.js
     plan: starter
     envVars:
       - key: NODE_ENV
@@ -85,7 +83,7 @@ services:
   - type: web
     name: mirro-web
     runtime: static
-    buildCommand: npm install && npm run build -w @mirro/shared && npm run build -w @mirro/web
+    buildCommand: npm install --include=dev && npm run build -w @mirro/shared && npm run build -w @mirro/web
     staticPublishPath: apps/web/dist
     routes:
       - type: rewrite
