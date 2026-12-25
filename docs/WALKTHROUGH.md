@@ -19,7 +19,7 @@ Because every property (`x`, `y`, `w`, `h`, `text`, `fill`, `stroke`, `zIndex`, 
 
 ## 2. How Offline Edits Merge
 
-Each browser client maintains its own `Y.Doc` inside `BoardSessionController` (`apps/web/src/store/boardSession.ts`) and periodically caches the encoded binary Yjs state (`Y.encodeStateAsUpdate(doc)`) in `localStorage`.
+Each browser client maintains its own `Y.Doc` inside `BoardSessionController` (`apps/web/src/store/boardSession.ts`) and periodically caches the encoded binary Yjs state (`Y.encodeStateAsUpdate(doc)`) in `localStorage` (up to ~3 MB per board).
 
 When a client goes offline:
 1. Local edits continue applying immediately to the in-memory `Y.Doc` with the user's `userOrigin`, updating the HTML5 canvas at 60 FPS and saving to the local cache.
@@ -64,7 +64,7 @@ The watermark-safe algorithm prevents losing concurrent writes during compaction
 
 ## 5. How AI Results Remain Undoable
 
-Every AI operation (`cluster`, `diagram`, `summary`) produces a Zod-validated list of `AIOperation` records (`create`, `patch`, `delete`) with deterministic object IDs.
+Every canvas-mutating AI operation (`cluster`, `diagram`, `summary`) produces a Zod-validated list of `AIOperation` records (`create`, `patch`, `delete`) with deterministic object IDs. (The bonus `critique` action generates anchored AI comment threads stored in PostgreSQL with `is_ai = true` rather than mutating canvas objects, so it stores `inverse = null` and is not a canvas undo entry.)
 
 When the AI worker completes a job (`services/core/src/ai-processor.ts`):
 1. `applyAiOperations()` executes **every** operation in the batch inside a **single atomic Yjs transaction** tagged with `origin = user:<initiatingUserId>:ai:<jobId>`.
@@ -74,7 +74,7 @@ When the AI worker completes a job (`services/core/src/ai-processor.ts`):
    - `deletedObjects`: full prior snapshots of any deleted objects (restored on undo)
 3. Because the AI batch runs with the initiating user's origin:
    - In direct CRDT/Yjs usage with `createUserUndoManager(doc, origin)`, calling `undoManager.undo()` rolls back the entire AI operation in one step without affecting other users' edits.
-   - Across page reloads and server restarts, `inverse` is persisted in PostgreSQL (`ai_jobs.inverse JSONB`). Clicking **Undo AI** or pressing `Ctrl+Z` calls `POST /api/boards/:boardId/ai/jobs/:jobId/undo`, which enforces initiating-user/owner authorization, calls `revertAiOperations()` inside a single Yjs transaction, persists the undo update, and broadcasts it to all connected collaborators immediately.
+   - Across page reloads and server restarts, `inverse` is persisted in PostgreSQL (`ai_jobs.inverse JSONB`). Clicking **Undo AI** in the AI panel always calls `POST /api/boards/:boardId/ai/jobs/:jobId/undo`. Pressing `Ctrl+Z` first calls `undoManager.undo()` for local canvas edits and falls back to the AI undo endpoint when the local undo stack is empty. Both enforce initiating-user/owner authorization, call `revertAiOperations()` inside a single Yjs transaction, persist the undo update, and broadcast it to all connected collaborators immediately.
 
 ---
 
@@ -87,8 +87,8 @@ Roles (hierarchical): `viewer (1) < commenter (2) < editor (3) < owner (4)`.
 - **REST API (`services/api/src/server.ts`)**: Every route calls `requireBoardAccess(req, reply, boardId, checkFn)`, which:
   1. Verifies the HS256 JWT signature (`timingSafeEqual`) and expiration, and checks the DB `sessions` table for revocation.
   2. Resolves role server-side via `repo.resolveBoardAccess()` from `board_members`, `workspace_members`, eval-scoped board claims (strictly matching `boardId`), or valid non-revoked, non-expired `share_links`.
-  3. Rejects `viewer` and `commenter` with `403 Forbidden` on `POST`/`PATCH`/`DELETE /objects`, version writes, AI edits, and template inserts.
-  4. Rejects `viewer` with `403 Forbidden` on comments, replies, and resolve actions.
+  3. Rejects `viewer` and `commenter` with `403 Forbidden` on `POST`/`PATCH`/`DELETE /objects`, version writes/restores, snapshot compaction (`POST /compact`), canvas AI edits, and template inserts.
+  4. Rejects `viewer` with `403 Forbidden` on comments, replies, resolve/reopen actions, and AI critique jobs.
   5. Restricts board settings, member management, share link creation/revocation, and board deletion to `owner`.
 - **WebSocket (`services/realtime/src/server.ts`)**:
   1. Upgrade verifies JWT / share token and board access before admitting the socket (closing with `4401`/`4403` otherwise).
@@ -107,3 +107,10 @@ Mirro supports horizontal scaling of stateless API and WebSocket realtime instan
 - **Cross-instance events**: Comment updates, AI job progress transitions, and version restores broadcast over `mirro:board:<boardId>:events`.
 - **Decoupled AI workers**: Background AI jobs are pushed to Redis list queue `mirro:ai:jobs` (`RPUSH` / `BLPOP`) so any number of worker replicas can process jobs concurrently without blocking API or WebSocket event loops.
 - **Zero-dependency testability**: Both `BoardDocManager` and `AiJobProcessor` depend only on the `MessageBus` interface, allowing `InMemoryMessageBus` in local dev and automated multi-instance integration tests.
+
+### Verification Scope (Live vs Local)
+
+- **Live Render deployment** (`mirro-api` with `db: "postgres"`, `bus: "redis"`, `EMBEDDED_REALTIME=true`, `EMBEDDED_WORKER=true`): verified 6 simultaneous WebSocket editors, offline reconnect merge, version restore, 4-role REST + WS RBAC, comments/replies/resolve/reopen/`@mentions`/notifications, and async AI `cluster`/`diagram`/`summary` + undo + `critique` comments.
+- **Local integration tests**: verified 10 simultaneous WebSocket editors, snapshot compaction & restart recovery, per-user `Y.UndoManager` isolation, 2,000-object cold DB load (`129.5 ms`), and cross-instance sync across two `BoardDocManager` instances sharing `InMemoryMessageBus`.
+- **Two live Redis-backed server instances**: implemented in `RedisMessageBus` (`services/core/src/bus.ts`) using `mirro:board:<boardId>:updates` and `mirro:board:<boardId>:presence`, but **not verified live against two separate Render instances** because Render's free tier runs a single `mirro-api` instance (no paid infrastructure was provisioned).
+- **Voice-to-sticky**: implemented in `apps/web/src/components/BoardPage.tsx` via the browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`) with graceful unsupported fallback; **not verified with a live microphone** in automated headless tests.
