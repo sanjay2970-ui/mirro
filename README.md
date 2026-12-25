@@ -138,7 +138,7 @@ The integration suite verifies:
 
 ## Deployment
 
-Use [`render.yaml`](render.yaml) to deploy all services (PostgreSQL, Redis, API + WS, AI Worker, and Static Web Client) to Render with HTTPS and persistent WebSockets. Set `EVAL_MODE=true` on the evaluation deployment.
+Use [`render.yaml`](render.yaml) to deploy strictly on Render's free tier (PostgreSQL `free`, Redis/Key Value `free`, API + embedded WebSocket + embedded AI Worker `free`, and Static Web Client) with HTTPS and persistent WebSockets. `EVAL_MODE=true` is preconfigured for the evaluation deployment. For multi-container deployments with a dedicated worker process, use [`docker-compose.yml`](docker-compose.yml) or set `EMBEDDED_WORKER=false` alongside a separate `services/worker` instance.
 
 ## Documentation
 

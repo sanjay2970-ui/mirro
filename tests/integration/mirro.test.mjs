@@ -534,6 +534,30 @@ test('Per-user UndoManager never undoes other users edits & AI jobs are undoable
       body: { type: 'sticky', x: 240, y: 0, w: 200, h: 140, text: 'Improve onboarding UX design' },
     });
 
+    // A. Cluster sticky notes asynchronously via embedded worker
+    const clusterJob = await jsonReq(env.baseUrl, `/api/boards/${board_id}/ai/jobs`, {
+      method: 'POST',
+      token: owner_token,
+      body: { type: 'cluster', selectedObjectIds: [] },
+    });
+    assert.equal(clusterJob.status, 202);
+    const doneCluster = await waitFor(async () => {
+      const r = await jsonReq(env.baseUrl, `/api/boards/${board_id}/ai/jobs/${clusterJob.json.job.id}`, {
+        token: owner_token,
+      });
+      return r.json.job.status === 'completed' ? r.json.job : null;
+    }, 5000);
+    assert.ok(doneCluster.operations.length >= 2);
+
+    // Undo cluster job so we return cleanly to the 2 unclustered stickies
+    const undoClusterRes = await jsonReq(
+      env.baseUrl,
+      `/api/boards/${board_id}/ai/jobs/${clusterJob.json.job.id}/undo`,
+      { method: 'POST', token: owner_token },
+    );
+    assert.equal(undoClusterRes.status, 200);
+
+    // B. Text to diagram asynchronously via embedded worker
     const diagJob = await jsonReq(env.baseUrl, `/api/boards/${board_id}/ai/jobs`, {
       method: 'POST',
       token: owner_token,

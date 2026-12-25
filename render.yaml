@@ -1,4 +1,4 @@
-# Render Blueprint for Mirro (PostgreSQL + Redis + API + Realtime + AI Worker + Static Web)
+# Render Blueprint for Mirro — 100% Free Tier (PostgreSQL + Redis + API/WS/Worker + Static Web)
 databases:
   - name: mirro-postgres
     plan: free
@@ -29,41 +29,11 @@ services:
       - key: EMBEDDED_REALTIME
         value: "true"
       - key: EMBEDDED_WORKER
-        value: "false"
+        value: "true"
       - key: CORS_ORIGIN
         value: "*"
       - key: JWT_SECRET
         generateValue: true
-      - key: DATABASE_URL
-        fromDatabase:
-          name: mirro-postgres
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          name: mirro-redis
-          type: keyvalue
-          property: connectionString
-      - key: AI_PROVIDER
-        value: auto
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: OPENAI_API_KEY
-        sync: false
-
-  - type: worker
-    name: mirro-worker
-    runtime: docker
-    dockerfilePath: ./Dockerfile.server
-    dockerCommand: node services/worker/dist/main.js
-    plan: starter
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: JWT_SECRET
-        fromService:
-          name: mirro-api
-          type: web
-          envVarKey: JWT_SECRET
       - key: DATABASE_URL
         fromDatabase:
           name: mirro-postgres
