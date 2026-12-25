@@ -1,35 +1,26 @@
 import { useEffect, useState } from 'react';
 import type { User } from '@mirro/shared';
-import { api, clearStoredAuth, getStoredToken, getStoredUser } from './api/client';
+import { parseBoardHashRoute } from './api/authToken';
 import { AuthPage } from './components/AuthPage';
 import { BoardPage } from './components/BoardPage';
 import { DashboardPage } from './components/DashboardPage';
 
+import { api, clearStoredAuth, getStoredToken, getStoredUser } from './api/client';
+
 interface RouteState {
   page: 'auth' | 'dashboard' | 'board';
   boardId?: string;
-  tokenOverride?: string | null;
-  shareToken?: string | null;
+  tokenOverride?: string;
+  shareToken?: string;
 }
 
 function parseHashRoute(): RouteState {
-  const hash = window.location.hash || '';
-  const path = window.location.pathname || '/';
-
-  // Support both #/board/<id>?token=... and /board/<id>?token=...
-  const combined = hash.startsWith('#/') ? hash.slice(1) : path;
-  const [routePath, queryString] = combined.split('?');
-  const params = new URLSearchParams(queryString ?? window.location.search ?? '');
-
-  const match = routePath.match(/^\/board(?:s)?\/([^/?#]+)/);
-  if (match) {
-    return {
-      page: 'board',
-      boardId: decodeURIComponent(match[1]),
-      tokenOverride: params.get('token'),
-      shareToken: params.get('shareToken'),
-    };
-  }
+  const parsed = parseBoardHashRoute(
+    window.location.hash || '',
+    window.location.pathname || '/',
+    window.location.search || '',
+  );
+  if (parsed.page === 'board') return parsed;
   return { page: getStoredToken() ? 'dashboard' : 'auth' };
 }
 
@@ -60,7 +51,7 @@ export function App() {
   const navigateToBoard = (boardId: string, token?: string) => {
     const q = token ? `?token=${encodeURIComponent(token)}` : '';
     window.location.hash = `#/board/${encodeURIComponent(boardId)}${q}`;
-    setRoute({ page: 'board', boardId, tokenOverride: token ?? null, shareToken: null });
+    setRoute({ page: 'board', boardId, tokenOverride: token || undefined, shareToken: undefined });
   };
 
   const navigateToDashboard = () => {

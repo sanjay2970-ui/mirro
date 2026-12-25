@@ -30,7 +30,7 @@ import {
   type Role,
   type ShareLink,
 } from '@mirro/shared';
-import { api } from '../api/client';
+import { api, resolveAuthToken } from '../api/client';
 import { CanvasEngine, type CanvasEngineHandle, type ToolMode } from '../canvas/CanvasEngine';
 import { exportBoardAsPDF, exportBoardAsPNG, exportBoardAsSVG } from '../canvas/export';
 import { BoardSessionController, type ConnectionState } from '../store/boardSession';
@@ -111,6 +111,7 @@ export function BoardPage({ boardId, tokenOverride, shareToken, onBack }: BoardP
         setMembers(meta.members);
         setShareLinks(meta.shareLinks);
 
+        const effectiveToken = resolveAuthToken(tokenOverride, shareToken);
         ctrl = new BoardSessionController(
           boardId,
           {
@@ -118,10 +119,10 @@ export function BoardPage({ boardId, tokenOverride, shareToken, onBack }: BoardP
             userId: meta.currentUser.id,
             userName: meta.currentUser.name,
             userColor: meta.currentUser.color,
-            token: tokenOverride,
+            token: effectiveToken,
             shareToken,
           },
-          { token: tokenOverride, shareToken },
+          { token: tokenOverride ?? undefined, shareToken: shareToken ?? undefined },
         );
         setSession(ctrl);
 

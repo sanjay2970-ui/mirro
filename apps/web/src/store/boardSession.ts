@@ -12,7 +12,7 @@ import {
   type PresenceCursor,
   type Role,
 } from '@mirro/shared';
-import { getWsUrl } from '../api/client';
+import { getWsUrl, resolveAuthToken } from '../api/client';
 
 const WS_MSG_SYNC_UPDATE = 0x02;
 const WS_MSG_CLIENT_UPDATE = 0x03;
@@ -148,7 +148,8 @@ export class BoardSessionController {
 
   private connect() {
     if (this.closed) return;
-    const url = getWsUrl(this.boardId, this.auth.token, this.auth.shareToken);
+    const effectiveToken = resolveAuthToken(this.auth.token, this.auth.shareToken);
+    const url = getWsUrl(this.boardId, effectiveToken, this.auth.shareToken);
     this.connectionState = this.hasSyncedOnce ? 'reconnecting' : 'connecting';
     this.notifyState();
 

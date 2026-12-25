@@ -27,6 +27,15 @@ export function getApiBase(): string {
   return 'http://localhost:3001';
 }
 
+import { resolveAuthToken as resolveTokenHelper, TOKEN_STORAGE_KEY } from './authToken';
+
+export function resolveAuthToken(
+  tokenOverride?: string | null,
+  shareToken?: string | null,
+): string | null {
+  return resolveTokenHelper(tokenOverride, shareToken, getStoredToken);
+}
+
 export function getWsUrl(boardId: string, token?: string | null, shareToken?: string | null): string {
   const base = envWs
     ? envWs.endsWith('/ws')
@@ -38,12 +47,12 @@ export function getWsUrl(boardId: string, token?: string | null, shareToken?: st
         return api.replace(/^https?/, wsProto) + '/ws';
       })();
   const params = new URLSearchParams({ boardId });
-  if (token) params.set('token', token);
+  const effectiveToken = resolveAuthToken(token, shareToken);
+  if (effectiveToken) params.set('token', effectiveToken);
   if (shareToken) params.set('shareToken', shareToken);
   return `${base}?${params.toString()}`;
 }
 
-const TOKEN_STORAGE_KEY = 'mirro_auth_token';
 const USER_STORAGE_KEY = 'mirro_auth_user';
 
 export function getStoredToken(): string | null {
@@ -92,7 +101,7 @@ export class ApiError extends Error {
 
 async function request<T>(
   path: string,
-  options: RequestInit & { token?: string | null; shareToken?: string | null } = {},
+  options: RequestInit & { token?: string | null; shareToken?: string | null; skipAuth?: boolean } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string> | undefined),
@@ -100,7 +109,7 @@ async function request<T>(
   if (options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
-  const token = options.token !== undefined ? options.token : getStoredToken();
+  const token = options.skipAuth ? null : resolveAuthToken(options.token, options.shareToken);
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
@@ -133,14 +142,14 @@ export const api = {
   register: (email: string, password: string, name: string) =>
     request<{ token: string; user: User; defaultWorkspace: Workspace; starterBoardId: string }>(
       '/api/auth/register',
-      { method: 'POST', body: JSON.stringify({ email, password, name }), token: null },
+      { method: 'POST', body: JSON.stringify({ email, password, name }), skipAuth: true },
     ),
 
   login: (email: string, password: string) =>
     request<{ token: string; user: User }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
-      token: null,
+      skipAuth: true,
     }),
 
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
@@ -338,5 +347,5 @@ export const api = {
       editor_token: string;
       commenter_token: string;
       viewer_token: string;
-    }>('/api/eval/session', { method: 'POST', token: null }),
+    }>('/api/eval/session', { method: 'POST', skipAuth: true }),
 };
