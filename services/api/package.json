@@ -1,0 +1,21 @@
+{
+  "name": "@mirro/api",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.1",
+    "@mirro/core": "1.0.0",
+    "@mirro/realtime": "1.0.0",
+    "@mirro/shared": "1.0.0",
+    "fastify": "^5.1.0",
+    "yjs": "^13.6.20",
+    "zod": "^3.23.8"
+  }
+}

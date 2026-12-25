@@ -1,0 +1,34 @@
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+COPY package.json package-lock.json* tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/
+COPY services/core/package.json services/core/
+COPY services/realtime/package.json services/realtime/
+COPY services/api/package.json services/api/
+COPY services/worker/package.json services/worker/
+COPY apps/web/package.json apps/web/
+
+RUN npm ci || npm install
+
+COPY packages ./packages
+COPY services ./services
+RUN npm run build:server
+
+FROM node:22-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/packages/shared ./packages/shared
+COPY --from=builder /app/services/core ./services/core
+COPY --from=builder /app/services/realtime ./services/realtime
+COPY --from=builder /app/services/api ./services/api
+COPY --from=builder /app/services/worker ./services/worker
+
+ARG SERVICE=api
+ENV SERVICE_NAME=${SERVICE}
+EXPOSE 3001 3002
+
+CMD ["sh", "-c", "node services/${SERVICE_NAME}/dist/main.js"]

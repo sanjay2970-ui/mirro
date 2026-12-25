@@ -1,0 +1,29 @@
+{
+  "name": "mirro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mirro — Realtime collaborative whiteboard with an AI facilitator",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "npm run build -w @mirro/shared && npm run build -w @mirro/core && npm run build -w @mirro/realtime && npm run build -w @mirro/api && npm run build -w @mirro/worker && npm run build -w @mirro/web",
+    "build:server": "npm run build -w @mirro/shared && npm run build -w @mirro/core && npm run build -w @mirro/realtime && npm run build -w @mirro/api && npm run build -w @mirro/worker",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev": "node scripts/dev.mjs",
+    "start": "node services/api/dist/main.js",
+    "test": "node --test tests/integration/*.test.mjs",
+    "test:perf": "node tests/perf/benchmark-2000.mjs",
+    "test:all": "npm run build:server && npm run test && npm run test:perf"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

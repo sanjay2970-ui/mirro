@@ -1,0 +1,114 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mirro
+      POSTGRES_PASSWORD: mirro_dev_password
+      POSTGRES_DB: mirro
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mirro -d mirro"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+      args:
+        SERVICE: api
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      DATABASE_URL: postgresql://mirro:mirro_dev_password@postgres:5432/mirro
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-mirro-local-dev-secret-change-in-production}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:8080}
+      EVAL_MODE: ${EVAL_MODE:-false}
+      EMBEDDED_REALTIME: "false"
+      EMBEDDED_WORKER: "false"
+      AI_PROVIDER: ${AI_PROVIDER:-auto}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      COMPACT_EVERY_UPDATES: "50"
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  realtime:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+      args:
+        SERVICE: realtime
+    environment:
+      NODE_ENV: production
+      REALTIME_PORT: "3002"
+      DATABASE_URL: postgresql://mirro:mirro_dev_password@postgres:5432/mirro
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-mirro-local-dev-secret-change-in-production}
+      COMPACT_EVERY_UPDATES: "50"
+    ports:
+      - "3002:3002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+      args:
+        SERVICE: worker
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://mirro:mirro_dev_password@postgres:5432/mirro
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-mirro-local-dev-secret-change-in-production}
+      AI_PROVIDER: ${AI_PROVIDER:-auto}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+      - realtime
+
+volumes:
+  postgres_data:
+  redis_data:
